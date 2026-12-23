@@ -11,7 +11,7 @@ const EXAMPLES = {
   'GenericST-v1': {
     source: `PROGRAM Counter
 VAR_INPUT
-    Enable : BOOL := FALSE;
+    Enable : BOOL := TRUE;
     StepSize : DINT := 1;
     Gain : LREAL := 1.5;
 END_VAR
@@ -34,7 +34,7 @@ END_PROGRAM`,
   'SiemensSCL-S7-1200-STEP7-V20-Subset-1': {
     source: `FUNCTION_BLOCK "PumpLogic"
 VAR_INPUT
-    Enable : BOOL := FALSE;
+    Enable : BOOL := TRUE;
     Label : STRING[254] := 'PUMP-1';
     Demand : DINT := 1;
     Gain : LREAL := 1.5;
@@ -43,6 +43,7 @@ VAR_OUTPUT
     Running : BOOL;
     Echo : STRING[254];
     ScaledDemand : LREAL;
+    CountOut : DINT;
 END_VAR
 VAR
     Count : DINT;
@@ -54,12 +55,13 @@ BEGIN
     #Running := #Enable;
     #Echo := #Label;
     #ScaledDemand := #Gain * 2.0;
+    #CountOut := #Count;
 END_FUNCTION_BLOCK`,
   },
   'Beckhoff-TwinCAT3-ST-Subset-v1': {
     source: `PROGRAM PumpLogic
 VAR_INPUT
-    Enable : BOOL := FALSE;
+    Enable : BOOL := TRUE;
     Label : STRING(80) := 'PUMP-1';
     Demand : DINT := 1;
     Gain : LREAL := 1.5;
@@ -68,6 +70,7 @@ VAR_OUTPUT
     Running : BOOL;
     Echo : STRING(80);
     ScaledDemand : LREAL;
+    CountOut : DINT;
 END_VAR
 VAR
     Count : DINT;
@@ -77,7 +80,8 @@ IF Enable THEN
 END_IF;
 Running := Enable;
 Echo := Label;
-ScaledDemand := Gain * 2.0;`,
+ScaledDemand := Gain * 2.0;
+CountOut := Count;`,
   },
   'Rockwell-LogixST-v1': {
     source: `Count := Count + Delta;
@@ -86,7 +90,7 @@ ScaledOut := Gain * 2.0;
 CountOut := Count;`,
     programName: 'MixerDemo',
     tags: [
-      { name: 'Enable', declaredType: 'BOOL', scope: 'program', access: 'hostInput', initializer: { type: 'BOOL', value: false } },
+      { name: 'Enable', declaredType: 'BOOL', scope: 'program', access: 'hostInput', initializer: { type: 'BOOL', value: true } },
       { name: 'Delta', declaredType: 'DINT', scope: 'program', access: 'hostInput', initializer: { type: 'DINT', value: 1 } },
       { name: 'Gain', declaredType: 'REAL', scope: 'controller', access: 'hostInput', initializer: { type: 'REAL', value: 1.5 } },
       { name: 'Count', declaredType: 'DINT', scope: 'program', access: 'readWrite', initializer: { type: 'DINT', value: 0 } },
@@ -286,10 +290,12 @@ function valueForDisplay(entry) {
   return { name: entry.name, type: entry.value.type, value: entry.value.value };
 }
 
-function renderPorts(ports, inputs) {
+function renderPorts(ports, inputs, programLoaded) {
   portsList.replaceChildren();
   if (!ports.length) {
-    portsList.textContent = 'The loaded program declares no ports.';
+    portsList.textContent = programLoaded
+      ? 'The loaded program declares no ports.'
+      : 'No program is loaded. Compile / load a program to create its ports.';
     inputsForm.hidden = true;
     inputsForm.replaceChildren();
     document.querySelector('#update-inputs-button').disabled = true;
@@ -356,7 +362,7 @@ function renderSnapshot(snapshot) {
   profileIdentity.textContent = snapshot.profileId || 'No profile loaded';
   outputsView.textContent = JSON.stringify(snapshot.outputs.map(valueForDisplay), null, 2);
   stateView.textContent = JSON.stringify(snapshot.state.map(valueForDisplay), null, 2);
-  renderPorts(snapshot.ports, snapshot.inputs);
+  renderPorts(snapshot.ports, snapshot.inputs, Boolean(snapshot.profileId));
   if (snapshot.fault) {
     errorView.textContent = JSON.stringify({ fault: snapshot.fault }, null, 2);
     errorView.classList.add('has-error');
