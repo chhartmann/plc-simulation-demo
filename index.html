@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <title>PLC Simulator Demo</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">Rust + WebAssembly · host-driven scans</p>
+        <h1>PLC Simulator <span>Demo</span></h1>
+      </div>
+      <p id="wasm-status" class="status-pill" role="status" aria-live="polite">Loading WebAssembly…</p>
+    </header>
+
+    <main>
+      <section class="claim-banner" aria-label="Scope and safety boundary">
+        <strong>Bounded simulator profiles only.</strong>
+        <span>This is educational/development software—not a PLC, controller, physical-I/O, real-time, IEC/PLCopen conformance, or safety system.</span>
+      </section>
+
+      <div class="workspace">
+        <section class="panel editor-panel" aria-labelledby="editor-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">01 / Source</p>
+              <h2 id="editor-heading">Select a profile and edit ST</h2>
+            </div>
+            <label class="field profile-field">
+              <span>Compile profile</span>
+              <select id="profile-select" disabled>
+                <option value="GenericST-v1" selected>GenericST-v1</option>
+                <option value="SiemensSCL-S7-1200-STEP7-V20-Subset-1">Siemens SCL · S7-1200 V20 subset</option>
+                <option value="Beckhoff-TwinCAT3-ST-Subset-v1">Beckhoff TwinCAT 3 ST subset</option>
+                <option value="Rockwell-LogixST-v1">Rockwell Logix ST subset</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="example-row">
+            <p id="profile-hint" class="muted">GenericST-v1 is the default. Vendor profiles are opt-in and remain isolated.</p>
+            <button id="load-example-button" class="button secondary" type="button" disabled>Load selected profile example</button>
+          </div>
+
+          <label class="field source-field" for="source-editor">
+            <span>Structured Text source</span>
+            <textarea id="source-editor" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Structured Text source"></textarea>
+          </label>
+
+          <fieldset id="rockwell-settings" class="rockwell-settings" hidden>
+            <legend>Rockwell compile request</legend>
+            <p class="muted">These editable fields are sent only with the exact Rockwell profile. Tag resolution and validation remain in Rust.</p>
+            <label class="field" for="rockwell-program-name">
+              <span>programName</span>
+              <input id="rockwell-program-name" type="text" autocomplete="off" />
+            </label>
+            <div class="tag-catalog-heading">
+              <h3>Tag catalog</h3>
+              <button id="add-tag-button" class="button compact secondary" type="button">Add tag</button>
+            </div>
+            <div class="table-scroll">
+              <table class="tag-table">
+                <thead>
+                  <tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Scope</th><th scope="col">Access</th><th scope="col">Initializer</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr>
+                </thead>
+                <tbody id="tag-catalog"></tbody>
+              </table>
+            </div>
+          </fieldset>
+
+          <div class="action-row">
+            <button id="load-program-button" class="button primary" type="button" disabled>Compile / load</button>
+            <span class="muted">Loads only the selected profile. No automatic detection or fallback.</span>
+          </div>
+        </section>
+
+        <section class="panel runtime-panel" aria-labelledby="runtime-heading">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">02 / Runtime</p>
+              <h2 id="runtime-heading">Host-controlled lifecycle</h2>
+            </div>
+            <div class="identity" aria-live="polite">
+              <span id="lifecycle-value" class="state-badge">Empty</span>
+              <span id="profile-identity" class="muted">No profile loaded</span>
+            </div>
+          </div>
+
+          <div class="control-groups">
+            <div class="control-group" aria-label="Lifecycle controls">
+              <button id="start-button" class="button" type="button" disabled>Start</button>
+              <button id="pause-button" class="button" type="button" disabled>Pause</button>
+              <button id="resume-button" class="button" type="button" disabled>Resume</button>
+              <button id="stop-button" class="button" type="button" disabled>Stop</button>
+            </div>
+            <div class="control-group" aria-label="One-scan and reset controls">
+              <button id="tick-button" class="button accent" type="button" disabled>Tick · one scan</button>
+              <button id="step-button" class="button accent" type="button" disabled>Step · one scan</button>
+              <button id="reset-button" class="button" type="button" disabled>Reset</button>
+              <button id="restart-button" class="button" type="button" disabled>Restart</button>
+            </div>
+          </div>
+          <p class="muted scan-note">There is no JavaScript timer loop. Each Tick or Step button calls exactly one Rust runtime scan.</p>
+
+          <section class="subsection" aria-labelledby="ports-heading">
+            <div class="subsection-heading">
+              <h3 id="ports-heading">Ports and host inputs</h3>
+              <button id="update-inputs-button" class="button secondary" type="button" disabled>Update inputs</button>
+            </div>
+            <div id="ports-list" class="port-list muted">Load a program to see its ports.</div>
+            <form id="inputs-form" class="inputs-grid" hidden></form>
+          </section>
+
+          <section class="subsection data-grid" aria-label="Committed runtime data">
+            <div>
+              <h3>Outputs</h3>
+              <pre id="outputs-view" class="data-view">[]</pre>
+            </div>
+            <div>
+              <h3>State</h3>
+              <pre id="state-view" class="data-view">[]</pre>
+            </div>
+          </section>
+
+          <section class="subsection" aria-labelledby="operation-heading">
+            <h3 id="operation-heading">Operation and API response</h3>
+            <p id="operation-status" class="operation-status" role="status" aria-live="polite">Waiting for WebAssembly.</p>
+            <pre id="error-view" class="error-view" aria-live="polite">No API errors or diagnostics.</pre>
+          </section>
+        </section>
+      </div>
+
+      <details class="panel scope-details">
+        <summary>Profile scope and limitations</summary>
+        <p>Each exact selector enables only its named, bounded project subset. Passing simulator examples does not establish IEC 61131-3 or PLCopen conformance, vendor compiler/controller equivalence, project import/export, physical I/O, timing guarantees, or safety suitability. See <code>docs/demo.md</code> in the repository for profile boundaries and troubleshooting.</p>
+      </details>
+    </main>
+    <footer>All compilation, profile dispatch, input validation, lifecycle, and scans are owned by the Rust/WASM API.</footer>
+  </body>
+</html>
